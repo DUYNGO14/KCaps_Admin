@@ -4,6 +4,35 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Storefront tokens from https://kicap.vn/qk100, scoped to the preview. */
+.product-preview {
+  --preview-bg: #f6f6f2;
+  --preview-fg: #171817;
+  --preview-panel: #fbfaf7;
+  --preview-elevated: #fffefa;
+  --preview-muted: #66655f;
+  --preview-border: #d9d5cc;
+  --preview-accent: #c86535;
+  --preview-accent-text: #a95029;
+  --preview-accent-subtle: #f4dfd4;
+  --preview-button: #111315;
+  --preview-button-text: #f5f2eb;
+}
+
+.product-preview[data-theme="dark"] {
+  --preview-bg: #161916;
+  --preview-fg: #f0eee7;
+  --preview-panel: #1b1e1b;
+  --preview-elevated: #242724;
+  --preview-muted: #b4b1a8;
+  --preview-border: #343833;
+  --preview-accent: #d98558;
+  --preview-accent-text: #eca677;
+  --preview-accent-subtle: #3d2c24;
+  --preview-button: #e8e6de;
+  --preview-button-text: #1b1e1b;
+}
+
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: var(--font-sans);
