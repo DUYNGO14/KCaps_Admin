@@ -2,7 +2,18 @@ import { SECTION_CONFIGS, type SectionRow } from "@/lib/section-data"
 
 export type DetailBlock = {
   colorMode?: "theme" | "design"
-  template?: "hero" | "features" | "technical" | "statement"
+  template?:
+    | "hero"
+    | "features"
+    | "technical"
+    | "statement"
+    | "metrics"
+    | "imageText"
+    | "comparison"
+    | "numbered"
+  metrics?: { label: string; value: string; note: string }[]
+  columns?: { title: string; body: string; points: string[] }[]
+  imageSide?: "left" | "right"
   imageFile?: File
   eyebrow?: string
   id: string

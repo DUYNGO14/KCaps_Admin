@@ -28,6 +28,16 @@ const kinds = {
   specs: { label: "Bảng thông số", icon: RiTableLine },
   html: { label: "HTML/CSS", icon: RiCodeLine },
 }
+const templateInputNames: Record<string, string> = {
+  hero: "Tiêu đề nổi bật",
+  features: "Điểm nổi bật",
+  technical: "Thông số chính",
+  statement: "Câu kết",
+  metrics: "Số liệu nổi bật",
+  imageText: "Ảnh và nội dung",
+  comparison: "So sánh hai lựa chọn",
+  numbered: "Danh sách tính năng",
+}
 
 const requiredSpecs = [
   "Model",
@@ -45,7 +55,7 @@ const requiredSpecs = [
   "RGB",
   "Phần mềm",
   "Màu sắc",
-  "Bảo hành"
+  "Bảo hành",
 ]
 
 export function prepareSpecs(block: DetailBlock): DetailBlock {
@@ -66,6 +76,7 @@ export function newBlock(
   kind: DetailBlock["kind"],
   template?: DetailBlock["template"]
 ): DetailBlock {
+  const comparison = template === "comparison"
   return prepareSpecs({
     id: crypto.randomUUID(),
     kind,
@@ -74,6 +85,22 @@ export function newBlock(
     body: "",
     imageUrl: "",
     specs: [{ label: "", value: "" }],
+    columns: comparison
+      ? [
+          { title: "", body: "", points: [""] },
+          { title: "", body: "", points: [""] },
+        ]
+      : undefined,
+    metrics:
+      template === "metrics"
+        ? [
+            { label: "", value: "", note: "" },
+            { label: "", value: "", note: "" },
+            { label: "", value: "", note: "" },
+            { label: "", value: "", note: "" },
+          ]
+        : undefined,
+    imageSide: "right",
     background: "#ffffff",
     colorMode: "theme",
     color: "#202124",
@@ -128,7 +155,11 @@ function SpecFields({
                 : undefined
             }
             placeholder={
-              block.template === "features" ? "Mô tả tính năng" : "Giá trị"
+              block.template === "features" ||
+              block.template === "comparison" ||
+              block.template === "numbered"
+                ? "Mô tả"
+                : "Giá trị"
             }
             value={row.value}
             onChange={(e) => change(index, "value", e.target.value)}
@@ -160,7 +191,9 @@ function SpecFields({
         }
       >
         <RiAddLine />
-        {block.template === "features" ? "Thêm thẻ tính năng" : "Thêm dòng"}
+        {block.template === "features" || block.template === "numbered"
+          ? "Thêm thẻ tính năng"
+          : "Thêm dòng"}
       </Button>
     </div>
   )
@@ -265,7 +298,7 @@ export function DescriptionEditor({
               </span>
               <span className="mr-auto inline-flex items-center gap-2 font-semibold">
                 <Icon className="size-4" />
-                {block.template ? templates[block.template].label : label}
+                {block.template ? templateInputNames[block.template] : label}
               </span>
               <Button
                 type="button"
@@ -360,7 +393,11 @@ export function DescriptionEditor({
                   </label>
                 )}
                 <label className={fieldClass}>
-                  Tiêu đề
+                  {block.template === "hero"
+                    ? "Tiêu đề lớn"
+                    : block.template === "imageText"
+                      ? "Tiêu đề nội dung"
+                      : "Tiêu đề"}
                   <Input
                     required={Boolean(block.template)}
                     value={block.title}
@@ -369,6 +406,175 @@ export function DescriptionEditor({
                 </label>
                 {block.template === "hero" && (
                   <TemplatePhoto block={block} update={update} />
+                )}
+                {block.template === "imageText" && (
+                  <>
+                    <TemplatePhoto block={block} update={update} />
+                    <label className={fieldClass}>
+                      Vị trí ảnh
+                      <select
+                        className={selectClass}
+                        value={block.imageSide ?? "right"}
+                        onChange={(e) =>
+                          update({
+                            imageSide:
+                              e.target.value === "left" ? "left" : "right",
+                          })
+                        }
+                      >
+                        <option value="right">Bên phải</option>
+                        <option value="left">Bên trái</option>
+                      </select>
+                    </label>
+                  </>
+                )}
+                {block.template === "metrics" && (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {block.metrics?.map((metric, i) => (
+                      <fieldset
+                        key={i}
+                        className="grid gap-2 rounded-xl border p-3"
+                      >
+                        <strong>Số liệu {i + 1}</strong>
+                        <Input
+                          aria-label={`Nhãn số liệu ${i + 1}`}
+                          placeholder="Giá trị lớn, ví dụ 8.000mAh"
+                          value={metric.value}
+                          onChange={(e) =>
+                            update({
+                              metrics: block.metrics?.map((v, n) =>
+                                n === i ? { ...v, value: e.target.value } : v
+                              ),
+                            })
+                          }
+                        />
+                        <Input
+                          aria-label={`Tiêu đề số liệu ${i + 1}`}
+                          placeholder="Tiêu đề, ví dụ Pin dung lượng lớn"
+                          value={metric.label}
+                          onChange={(e) =>
+                            update({
+                              metrics: block.metrics?.map((v, n) =>
+                                n === i ? { ...v, label: e.target.value } : v
+                              ),
+                            })
+                          }
+                        />
+                        <Input
+                          aria-label={`Ghi chú số liệu ${i + 1}`}
+                          placeholder="Ghi chú thêm (không bắt buộc)"
+                          value={metric.note}
+                          onChange={(e) =>
+                            update({
+                              metrics: block.metrics?.map((v, n) =>
+                                n === i ? { ...v, note: e.target.value } : v
+                              ),
+                            })
+                          }
+                        />
+                      </fieldset>
+                    ))}
+                  </div>
+                )}
+                {block.template === "comparison" && (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {block.columns?.map((column, i) => (
+                      <fieldset
+                        key={i}
+                        className="grid content-start gap-2 rounded-xl border p-3"
+                      >
+                        <strong>Lựa chọn {i + 1}</strong>
+                        <Input
+                          required
+                          aria-label={`Tên lựa chọn ${i + 1}`}
+                          placeholder="Ví dụ: Pearl White"
+                          value={column.title}
+                          onChange={(e) =>
+                            update({
+                              columns: block.columns?.map((v, n) =>
+                                n === i ? { ...v, title: e.target.value } : v
+                              ),
+                            })
+                          }
+                        />
+                        <Input
+                          placeholder="Mô tả ngắn"
+                          value={column.body}
+                          onChange={(e) =>
+                            update({
+                              columns: block.columns?.map((v, n) =>
+                                n === i ? { ...v, body: e.target.value } : v
+                              ),
+                            })
+                          }
+                        />
+                        {column.points.map((point, j) => (
+                          <div key={j} className="flex gap-1">
+                            <Input
+                              aria-label={`Đặc điểm lựa chọn ${i + 1} dòng ${j + 1}`}
+                              placeholder="Đặc điểm"
+                              value={point}
+                              onChange={(e) =>
+                                update({
+                                  columns: block.columns?.map((v, n) =>
+                                    n === i
+                                      ? {
+                                          ...v,
+                                          points: v.points.map((p, k) =>
+                                            k === j ? e.target.value : p
+                                          ),
+                                        }
+                                      : v
+                                  ),
+                                })
+                              }
+                            />
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              disabled={column.points.length === 1}
+                              aria-label="Xóa đặc điểm"
+                              onClick={() =>
+                                update({
+                                  columns: block.columns?.map((v, n) =>
+                                    n === i
+                                      ? {
+                                          ...v,
+                                          points: v.points.filter(
+                                            (_, k) => k !== j
+                                          ),
+                                        }
+                                      : v
+                                  ),
+                                })
+                              }
+                            >
+                              ×
+                            </Button>
+                          </div>
+                        ))}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="justify-self-start"
+                          onClick={() =>
+                            update({
+                              columns: block.columns?.map((v, n) =>
+                                n === i
+                                  ? { ...v, points: [...v.points, ""] }
+                                  : v
+                              ),
+                            })
+                          }
+                        >
+                          <RiAddLine />
+                          Thêm đặc điểm
+                        </Button>
+                      </fieldset>
+                    ))}
+                  </div>
                 )}
                 {block.kind === "image" && !block.template && (
                   <label className={fieldClass}>

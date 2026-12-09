@@ -9,6 +9,10 @@ export const templates = {
   features: { label: "Thẻ tính năng", kind: "specs" },
   technical: { label: "Thông số kỹ thuật", kind: "specs" },
   statement: { label: "Thông điệp kết", kind: "text" },
+  metrics: { label: "Dải số liệu nổi bật", kind: "specs" },
+  imageText: { label: "Ảnh kèm nội dung", kind: "image" },
+  comparison: { label: "So sánh hai lựa chọn", kind: "specs" },
+  numbered: { label: "Danh sách tính năng", kind: "specs" },
 } as const
 export const templateKeys = Object.keys(templates) as Template[]
 
@@ -24,7 +28,7 @@ export function TemplateThumbnail({ layout }: { layout: Template }) {
       aria-hidden="true"
       className="flex h-14 w-full flex-col items-center justify-center gap-1.5 rounded-lg bg-neutral-900"
     >
-      {layout === "hero" ? (
+      {layout === "hero" || layout === "imageText" ? (
         <span className="flex items-center gap-3">
           {lines}
           <i className="h-8 w-10 rounded bg-neutral-600" />
@@ -35,15 +39,31 @@ export function TemplateThumbnail({ layout }: { layout: Template }) {
             <i key={n} className="h-1.5 rounded-sm bg-white/35" />
           ))}
         </span>
-      ) : layout === "features" ? (
+      ) : layout === "features" ||
+        layout === "comparison" ||
+        layout === "numbered" ? (
         <>
           {lines}
           <span className="flex gap-1">
             {[0, 1, 2].map((n) => (
-              <i key={n} className="h-3 w-5 rounded-sm bg-white/30" />
+              <i
+                key={n}
+                className={`h-3 w-5 rounded-sm ${layout === "numbered" ? "bg-orange-400/80" : "bg-white/30"}`}
+              />
             ))}
           </span>
         </>
+      ) : layout === "metrics" ? (
+        <span className="flex gap-1">
+          {[0, 1, 2, 3].map((n) => (
+            <i
+              key={n}
+              className="grid h-7 w-7 place-items-center rounded border border-white/25 text-[5px] text-white"
+            >
+              10
+            </i>
+          ))}
+        </span>
       ) : (
         lines
       )}
@@ -170,8 +190,10 @@ export function TemplatePreview({ block }: { block: DetailBlock }) {
         textAlign: block.align,
       }}
     >
-      {template === "hero" ? (
-        <div className="grid items-center gap-5 @min-[360px]:grid-cols-2">
+      {template === "hero" || template === "imageText" ? (
+        <div
+          className={`grid items-center gap-5 @min-[360px]:grid-cols-2 ${template === "imageText" && block.imageSide === "left" ? "[&>img]:-order-1" : ""}`}
+        >
           {heading}
           {block.imageFile && (
             <ProductPhoto
@@ -182,6 +204,75 @@ export function TemplatePreview({ block }: { block: DetailBlock }) {
         </div>
       ) : (
         heading
+      )}
+      {template === "metrics" && (
+        <div className="grid grid-cols-2 gap-2 @min-[380px]:grid-cols-4">
+          {(block.metrics ?? [])
+            .filter((item) => item.value || item.label || item.note)
+            .map((item, i) => (
+              <div
+                key={i}
+                className="grid gap-1 border border-current/20 bg-current/5 p-3 text-start"
+                style={surfaceStyle}
+              >
+                <strong className="text-2xl">{item.value || "—"}</strong>
+                <span className="text-xs font-semibold">
+                  {item.label || "Tiêu đề"}
+                </span>
+                {item.note && (
+                  <span className="text-xs opacity-75">{item.note}</span>
+                )}
+              </div>
+            ))}
+        </div>
+      )}
+      {template === "comparison" && (
+        <div className="grid gap-3 @min-[380px]:grid-cols-2">
+          {(block.columns ?? []).map((column, i) => (
+            <article
+              key={i}
+              className="grid content-start gap-2 rounded-xl border border-current/20 bg-current/5 p-4 text-start"
+              style={surfaceStyle}
+            >
+              <p
+                className="text-xs font-semibold tracking-wider uppercase"
+                style={{ color: "var(--preview-accent-text)" }}
+              >
+                {column.title || `Lựa chọn ${i + 1}`}
+              </p>
+              <h4 className="text-lg font-bold">
+                {column.body || "Mô tả lựa chọn"}
+              </h4>
+              {column.points.filter(Boolean).map((point, j) => (
+                <p key={j} className="border-t border-current/15 pt-2 text-sm">
+                  {point}
+                </p>
+              ))}
+            </article>
+          ))}
+        </div>
+      )}
+      {template === "numbered" && (
+        <div className="grid gap-2 @min-[380px]:grid-cols-2">
+          {specs.map((item, i) => (
+            <article
+              key={i}
+              className="flex items-start gap-3 rounded-xl border border-current/20 bg-current/5 p-3 text-start"
+              style={surfaceStyle}
+            >
+              <strong
+                className="text-lg"
+                style={{ color: "var(--preview-accent-text)" }}
+              >
+                {String(i + 1).padStart(2, "0")}
+              </strong>
+              <div>
+                <h4 className="font-semibold">{item.label}</h4>
+                <p className="mt-1 text-sm opacity-80">{item.value}</p>
+              </div>
+            </article>
+          ))}
+        </div>
       )}
       {template === "features" && (
         <div className="grid gap-2 @min-[380px]:grid-cols-3">
