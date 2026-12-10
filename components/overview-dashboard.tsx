@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import {
   RiAddLine,
   RiArrowRightUpLine,
@@ -13,6 +14,12 @@ import {
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart"
 import {
   Card,
   CardContent,
@@ -56,6 +63,26 @@ const KPI_CARDS = [
     icon: RiToolsLine,
   },
 ]
+
+const MONTHLY_STATS = [
+  { month: "Th 7", revenue: 236_000_000, orders: 83 },
+  { month: "Th 8", revenue: 278_000_000, orders: 96 },
+  { month: "Th 9", revenue: 265_000_000, orders: 91 },
+  { month: "Th 10", revenue: 329_000_000, orders: 113 },
+  { month: "Th 11", revenue: 361_900_000, orders: 126 },
+  { month: "Th 12", revenue: 428_500_000, orders: 142 },
+]
+
+const revenueChartConfig = {
+  revenue: { label: "Doanh thu", color: "var(--chart-1)" },
+} satisfies ChartConfig
+
+const ordersChartConfig = {
+  orders: { label: "Đơn hàng", color: "var(--chart-2)" },
+} satisfies ChartConfig
+
+const formatCurrency = (value: number) =>
+  new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(value)
 
 const RECENT_ORDERS = [
   {
@@ -174,6 +201,58 @@ export function OverviewDashboard() {
             </Card>
           )
         })}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Doanh thu theo tháng</CardTitle>
+            <CardDescription>6 tháng gần đây · Dữ liệu mẫu</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ChartContainer config={revenueChartConfig} className="h-64 w-full aspect-auto">
+              <AreaChart accessibilityLayer data={MONTHLY_STATS} margin={{ left: 0, right: 8 }}>
+                <CartesianGrid vertical={false} />
+                <XAxis dataKey="month" tickLine={false} axisLine={false} tickMargin={8} />
+                <YAxis
+                  tickLine={false}
+                  axisLine={false}
+                  tickFormatter={(value: number) => `${Math.round(value / 1_000_000)} tr`}
+                  width={48}
+                />
+                <ChartTooltip
+                  cursor={false}
+                  content={<ChartTooltipContent formatter={(value) => formatCurrency(Number(value))} />}
+                />
+                <Area
+                  dataKey="revenue"
+                  type="monotone"
+                  fill="var(--color-revenue)"
+                  fillOpacity={0.18}
+                  stroke="var(--color-revenue)"
+                  strokeWidth={2}
+                />
+              </AreaChart>
+            </ChartContainer>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Đơn hàng theo tháng</CardTitle>
+            <CardDescription>6 tháng gần đây · Dữ liệu mẫu</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ChartContainer config={ordersChartConfig} className="h-64 w-full aspect-auto">
+              <BarChart accessibilityLayer data={MONTHLY_STATS} margin={{ left: 0, right: 8 }}>
+                <CartesianGrid vertical={false} />
+                <XAxis dataKey="month" tickLine={false} axisLine={false} tickMargin={8} />
+                <YAxis tickLine={false} axisLine={false} allowDecimals={false} width={32} />
+                <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
+                <Bar dataKey="orders" fill="var(--color-orders)" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ChartContainer>
+          </CardContent>
+        </Card>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-7">

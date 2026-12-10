@@ -18,6 +18,7 @@ export type NavItem = {
     | "reviews"
     | "cms"
     | "settings"
+    | "staff"
   badge?: string
 }
 
@@ -65,10 +66,13 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Hệ thống",
     items: [
       { title: "Banner và menu web", href: "/cms", iconName: "cms" },
+      { title: "Nhân viên", href: "/staff", iconName: "staff" },
       { title: "Cài đặt", href: "/settings", iconName: "settings" },
     ],
   },
 ]
+
+export const ADMIN_ONLY_HREFS = new Set(["/categories", "/cms", "/settings", "/staff"])
 
 export function getBreadcrumbByPath(pathname: string): {
   groupLabel?: string

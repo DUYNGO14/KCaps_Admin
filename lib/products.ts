@@ -1,14 +1,35 @@
 import { SECTION_CONFIGS, type SectionRow } from "@/lib/section-data"
 
+export const TECHNICAL_FIELDS = [
+  "Model",
+  "SKU KICAP",
+  "Layout",
+  "Case",
+  "Mount",
+  "Plate",
+  "Acoustic structure",
+  "Kết nối",
+  "Polling rate",
+  "Pin",
+  "Màn hình",
+  "Keycap bản PBT",
+  "Keycap bản PC",
+  "Phần mềm",
+  "Phân loại KICAP",
+] as const
+
 export type DetailBlock = {
   colorMode?: "theme" | "design"
   template?:
     | "hero"
     | "features"
+    | "featureList"
     | "technical"
+    | "attributeTable"
     | "statement"
     | "metrics"
     | "imageText"
+    | "imageFeature"
     | "comparison"
     | "numbered"
   metrics?: { label: string; value: string; note: string }[]

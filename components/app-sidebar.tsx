@@ -19,6 +19,7 @@ import {
   RiShoppingBag3Line,
   RiStarLine,
   RiToolsLine,
+  RiUserSettingsLine,
   RiVolumeUpLine,
 } from "@remixicon/react"
 
@@ -38,7 +39,8 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { NAV_GROUPS, OVERVIEW_ITEM, type NavItem } from "@/lib/nav-data"
+import { ADMIN_ONLY_HREFS, NAV_GROUPS, OVERVIEW_ITEM, type NavItem } from "@/lib/nav-data"
+import type { UserRole } from "@/lib/auth/database"
 
 function renderNavIcon(iconName: NavItem["iconName"]) {
   switch (iconName) {
@@ -74,16 +76,12 @@ function renderNavIcon(iconName: NavItem["iconName"]) {
       return <RiLayoutMasonryLine />
     case "settings":
       return <RiSettings3Line />
+    case "staff":
+      return <RiUserSettingsLine />
   }
 }
 
-const ADMIN_USER = {
-  name: "Admin Kcapz",
-  email: "admin@kcapz.vn",
-  avatar: "/logo-icon-dark.png",
-}
-
-export function AppSidebar() {
+export function AppSidebar({ user }: { user: { name: string; email: string; role: UserRole } }) {
   const pathname = usePathname()
   const { setOpenMobile } = useSidebar()
 
@@ -160,41 +158,43 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {NAV_GROUPS.map((group) => (
-          <SidebarGroup key={group.label}>
-            <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {group.items.map((item) => (
-                  <SidebarMenuItem key={item.href}>
-                    <SidebarMenuButton
-                      isActive={pathname === item.href}
-                      render={
-                        <Link href={item.href} onClick={handleNavClick} />
-                      }
-                      tooltip={item.title}
-                    >
-                      {renderNavIcon(item.iconName)}
-                      <span className="flex-1 truncate">{item.title}</span>
-                      {item.badge ? (
-                        <Badge
-                          variant="secondary"
-                          className="ml-auto px-1.5 py-0 text-[11px] group-data-[collapsible=icon]:hidden"
-                        >
-                          {item.badge}
-                        </Badge>
-                      ) : null}
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        ))}
+        {NAV_GROUPS.map((group) => {
+          const items = group.items.filter((item) => user.role === "admin" || !ADMIN_ONLY_HREFS.has(item.href))
+          if (items.length === 0) return null
+          return (
+            <SidebarGroup key={group.label}>
+              <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {items.map((item) => (
+                    <SidebarMenuItem key={item.href}>
+                      <SidebarMenuButton
+                        isActive={pathname === item.href}
+                        render={<Link href={item.href} onClick={handleNavClick} />}
+                        tooltip={item.title}
+                      >
+                        {renderNavIcon(item.iconName)}
+                        <span className="flex-1 truncate">{item.title}</span>
+                        {item.badge ? (
+                          <Badge
+                            variant="secondary"
+                            className="ml-auto px-1.5 py-0 text-[11px] group-data-[collapsible=icon]:hidden"
+                          >
+                            {item.badge}
+                          </Badge>
+                        ) : null}
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          )
+        })}
       </SidebarContent>
 
       <SidebarFooter>
-        <NavUser user={ADMIN_USER} />
+        <NavUser user={{ ...user, avatar: "/logo-icon-dark.png" }} />
       </SidebarFooter>
 
       <SidebarRail />

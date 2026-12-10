@@ -122,7 +122,7 @@ export function ProductCardPreview({
             if (!values.some(Boolean)) return null
             return (
               <div key={field} className="grid gap-1.5">
-                <strong>{field === "color" ? "Màu sắc" : "Switch"}</strong>
+                <strong>{field === "color" ? "Màu sắc" : "Phân loại"}</strong>
                 <div className="flex flex-wrap gap-1">
                   {values.map((value) => (
                     <button

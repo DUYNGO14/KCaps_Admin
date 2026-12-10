@@ -23,6 +23,7 @@ import {
   saveProduct,
   type Product,
 } from "@/lib/products"
+import { readCustomCategories } from "@/lib/category-storage"
 
 const fieldClass = "flex min-w-0 flex-col gap-1.5 text-sm font-medium"
 const selectClass = "h-9 rounded-xl border bg-background px-3 text-sm"
@@ -56,6 +57,7 @@ function ProductForm({
   onSaved: (product: Product) => void
 }) {
   const [blocks, setBlocks] = useState(() => initial.blocks.map(prepareSpecs))
+  const [categoryOptions, setCategoryOptions] = useState(categories)
   const [photos, setPhotos] = useState(initial.photos ?? [])
   const [variants, setVariants] = useState(() =>
     (initial.variants ?? []).map((v) => ({ ...v, price: String(v.price) }))
@@ -81,6 +83,15 @@ function ProductForm({
   }))
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() =>
+      setCategoryOptions((current) =>
+        [...new Set([...current, ...readCustomCategories().map((row) => row.primary)])]
+      )
+    )
+    return () => cancelAnimationFrame(frame)
+  }, [])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -222,7 +233,7 @@ function ProductForm({
                   className={selectClass}
                   defaultValue={initial.category}
                 >
-                  {categories.map((c) => (
+                  {categoryOptions.map((c) => (
                     <option key={c}>{c}</option>
                   ))}
                 </select>
@@ -275,7 +286,7 @@ function ProductForm({
                     <label key={field} className={fieldClass}>
                       {
                         {
-                          switchName: "Switch",
+                          switchName: "Phân loại",
                           color: "Màu sắc",
                           price: "Giá phiên bản (₫)",
                         }[field]
@@ -354,7 +365,12 @@ function ProductForm({
               <CardTitle>Mô tả chi tiết</CardTitle>
             </CardHeader>
             <CardContent>
-              <DescriptionEditor blocks={blocks} onChange={setBlocks} />
+              <DescriptionEditor
+                blocks={blocks}
+                onChange={setBlocks}
+                images={photos}
+                onImagesChange={setPhotos}
+              />
             </CardContent>
           </Card>
         </div>
@@ -409,7 +425,7 @@ function ProductForm({
               data-theme={colorScheme}
               style={{ colorScheme }}
             >
-              <DescriptionPreview blocks={blocks} />
+              <DescriptionPreview blocks={blocks} onChange={setBlocks} />
             </CardContent>
           </Card>
         </div>

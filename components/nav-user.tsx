@@ -7,6 +7,7 @@ import {
   RiNotification3Line,
   RiUserLine,
 } from "@remixicon/react"
+import { useRouter } from "next/navigation"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
@@ -30,11 +31,19 @@ export type NavUserProps = {
     name: string
     email: string
     avatar: string
+    role: "admin" | "staff"
   }
 }
 
 export function NavUser({ user }: NavUserProps) {
   const { isMobile } = useSidebar()
+  const router = useRouter()
+
+  async function logout() {
+    await fetch("/api/auth/logout", { method: "POST" })
+    router.replace("/login")
+    router.refresh()
+  }
 
   const initials = user.name
     .split(" ")
@@ -87,7 +96,7 @@ export function NavUser({ user }: NavUserProps) {
                   <div className="grid flex-1 text-left text-sm leading-tight">
                     <span className="truncate font-medium">{user.name}</span>
                     <span className="truncate text-xs text-muted-foreground">
-                      {user.email}
+                      {user.email} · {user.role === "admin" ? "Quản trị viên" : "Nhân viên"}
                     </span>
                   </div>
                 </div>
@@ -109,7 +118,7 @@ export function NavUser({ user }: NavUserProps) {
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive">
+            <DropdownMenuItem variant="destructive" onClick={logout}>
               <RiLogoutBoxRLine />
               Đăng xuất
             </DropdownMenuItem>

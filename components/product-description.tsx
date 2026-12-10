@@ -1,4 +1,4 @@
-import { useRef } from "react"
+import { useRef, useState } from "react"
 import Image from "next/image"
 import {
   RiAddLine,
@@ -10,10 +10,18 @@ import {
   RiImageLine,
   RiTableLine,
   RiText,
+  RiSparkling2Line,
 } from "@remixicon/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import type { DetailBlock } from "@/lib/products"
+import { TECHNICAL_FIELDS, type DetailBlock } from "@/lib/products"
+import {
+  analyzeDescriptionByRules,
+  attachDescriptionImages,
+  createBlocksFromAi,
+  type DescriptionImage,
+} from "@/lib/description-import"
+import { ProductPhoto } from "@/components/product-photos"
 import {
   templates,
   templateKeys,
@@ -31,45 +39,81 @@ const kinds = {
 const templateInputNames: Record<string, string> = {
   hero: "Tiêu đề nổi bật",
   features: "Điểm nổi bật",
+  featureList: "Danh sách mô tả",
   technical: "Thông số chính",
+  attributeTable: "Bảng thông tin sản phẩm",
   statement: "Câu kết",
   metrics: "Số liệu nổi bật",
   imageText: "Ảnh và nội dung",
+  imageFeature: "Ảnh lớn và thông tin",
   comparison: "So sánh hai lựa chọn",
   numbered: "Danh sách tính năng",
 }
 
-const requiredSpecs = [
-  "Model",
-  "SKU KICAP",
-  "Layout",
-  "Case",
-  "Mounting",
-  "PCB",
-  "Plate",
-  "Kết nối",
-  "Polling rate",
-  "Pins",
-  "Switches",
-  "Keycaps",
-  "RGB",
-  "Phần mềm",
-  "Màu sắc",
-  "Bảo hành",
+export function prepareSpecs(block: DetailBlock): DetailBlock {
+  return block
+}
+
+type DescriptionLayoutId = "highlights" | "highlightsPhoto" | "longForm"
+
+const descriptionLayouts: {
+  id: DescriptionLayoutId
+  label: string
+  description: string
+}[] = [
+  {
+    id: "highlights",
+    label: "Mô tả và điểm nổi bật",
+    description: "Phần giới thiệu kèm các dòng mô tả nổi bật.",
+  },
+  {
+    id: "highlightsPhoto",
+    label: "Điểm nổi bật và ảnh thực tế",
+    description: "Giới thiệu, các dòng mô tả và ảnh minh họa.",
+  },
+  {
+    id: "longForm",
+    label: "Bài viết nhiều đoạn",
+    description: "Các phần văn bản riêng cho hướng dẫn và nội dung dài.",
+  },
 ]
 
-export function prepareSpecs(block: DetailBlock): DetailBlock {
-  if (block.kind !== "specs" || block.template === "features") return block
-  const extra = block.specs.filter(
-    (row) => row.label.trim() || row.value.trim()
-  )
-  const required = requiredSpecs.map((label) => {
-    const index = extra.findIndex(
-      (row) => row.label.trim().toLowerCase() === label.toLowerCase()
-    )
-    return { label, value: index < 0 ? "" : extra.splice(index, 1)[0].value }
-  })
-  return { ...block, specs: [...required, ...extra] }
+function makeDescriptionLayout(id: DescriptionLayoutId): DetailBlock[] {
+  const intro = {
+    ...newBlock("image", "hero"),
+    eyebrow: "GIỚI THIỆU",
+    title: "Giới thiệu sản phẩm",
+    colorMode: "theme" as const,
+    align: "left" as const,
+  }
+  const highlights = {
+    ...newBlock("specs", "featureList"),
+    title: "Đặc điểm nổi bật",
+    colorMode: "theme" as const,
+    align: "left" as const,
+    specs: Array.from({ length: id === "highlightsPhoto" ? 6 : 5 }, (_, index) => ({
+      label: `Đặc điểm ${index + 1}`,
+      value: "",
+    })),
+  }
+
+  if (id === "highlights") return [intro, highlights]
+
+  if (id === "highlightsPhoto") {
+    const photo = {
+      ...newBlock("image", "imageText"),
+      title: "Ảnh chụp thực tế",
+      colorMode: "theme" as const,
+      align: "left" as const,
+    }
+    return [intro, highlights, photo]
+  }
+
+  return [
+    { ...newBlock("text"), title: "Mô tả chi tiết", colorMode: "theme" },
+    { ...newBlock("text"), title: "Lưu ý", colorMode: "theme" },
+    { ...newBlock("text"), title: "Chi tiết thêm", colorMode: "theme" },
+  ]
 }
 
 export function newBlock(
@@ -84,7 +128,15 @@ export function newBlock(
     title: "",
     body: "",
     imageUrl: "",
-    specs: [{ label: "", value: "" }],
+    specs:
+      template === "technical"
+        ? TECHNICAL_FIELDS.map((label) => ({ label, value: "" }))
+        : template === "imageFeature"
+        ? [
+            { label: "", value: "" },
+            { label: "", value: "" },
+          ]
+        : [{ label: "", value: "" }],
     columns: comparison
       ? [
           { title: "", body: "", points: [""] },
@@ -135,31 +187,23 @@ function SpecFields({
           className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_auto] items-center gap-2"
         >
           <Input
-            required
-            readOnly={
-              block.template !== "features" && index < requiredSpecs.length
-            }
             aria-label={`${block.template === "features" ? "Tên tính năng" : "Tên thông số"} ${index + 1}`}
             placeholder={
-              block.template === "features" ? "Tên tính năng" : "Tên thông số"
+              block.template === "features" || block.template === "featureList" || block.template === "numbered"
+                ? "Tên tính năng"
+                : "Tên thông số"
             }
             value={row.label}
             onChange={(e) => change(index, "label", e.target.value)}
           />
-          <Input
-            required
+          <textarea
             aria-label={row.label || `Giá trị ${index + 1}`}
-            pattern={
-              block.template !== "features" && index < requiredSpecs.length
-                ? ".*\\S.*"
-                : undefined
-            }
+            rows={2}
+            className="min-h-9 w-full resize-y rounded-3xl border border-transparent bg-input/50 px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
             placeholder={
-              block.template === "features" ||
-              block.template === "comparison" ||
-              block.template === "numbered"
+              block.template === "comparison" || block.template === "numbered"
                 ? "Mô tả"
-                : "Giá trị"
+                : "Giá trị (không bắt buộc)"
             }
             value={row.value}
             onChange={(e) => change(index, "value", e.target.value)}
@@ -170,8 +214,7 @@ function SpecFields({
             variant="ghost"
             aria-label={`Xóa dòng ${index + 1}`}
             disabled={
-              block.specs.length === 1 ||
-              (block.template !== "features" && index < requiredSpecs.length)
+              block.template === "imageFeature"
             }
             onClick={() =>
               update({ specs: block.specs.filter((_, i) => i !== index) })
@@ -181,20 +224,22 @@ function SpecFields({
           </Button>
         </div>
       ))}
-      <Button
-        className="self-start"
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() =>
-          update({ specs: [...block.specs, { label: "", value: "" }] })
-        }
-      >
-        <RiAddLine />
-        {block.template === "features" || block.template === "numbered"
-          ? "Thêm thẻ tính năng"
-          : "Thêm dòng"}
-      </Button>
+      {block.template !== "imageFeature" && (
+        <Button
+          className="self-start"
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            update({ specs: [...block.specs, { label: "", value: "" }] })
+          }
+        >
+          <RiAddLine />
+          {block.template === "numbered" || block.template === "features" || block.template === "featureList"
+            ? "Thêm thẻ tính năng"
+            : "Thêm dòng thông số"}
+        </Button>
+      )}
     </div>
   )
 }
@@ -202,11 +247,142 @@ function SpecFields({
 export function DescriptionEditor({
   blocks,
   onChange,
+  images,
+  onImagesChange,
 }: {
   blocks: DetailBlock[]
   onChange: (blocks: DetailBlock[]) => void
+  images: DescriptionImage[]
+  onImagesChange: (images: DescriptionImage[]) => void
 }) {
   const dragging = useRef<string | null>(null)
+  const [source, setSource] = useState("")
+  const [mode, setMode] = useState<"rules" | "ai">("rules")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const textArea = useRef<HTMLTextAreaElement>(null)
+  function appendImages(files: FileList | File[]) {
+    const selected = Array.from(files)
+    const accepted = selected.filter((file) =>
+      ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)
+    )
+    if (selected.length !== accepted.length) {
+      setError("Chỉ hỗ trợ ảnh JPEG, PNG, WebP hoặc GIF.")
+      return
+    }
+    if (!accepted.length) {
+      setError("Chọn ảnh JPEG, PNG, WebP hoặc GIF.")
+      return
+    }
+    if (images.length + accepted.length > 30) {
+      setError("Tối đa 30 ảnh cho mỗi lần soạn mô tả.")
+      return
+    }
+    if (accepted.some((file) => file.size > 3 * 1024 * 1024)) {
+      setError("Mỗi ảnh dùng để phân tích tối đa 3 MB.")
+      return
+    }
+    const next = [
+      ...images,
+      ...accepted.map((file) => ({ id: crypto.randomUUID(), file })),
+    ]
+    const tokens = accepted
+      .map((_, index) => `[ANH_${images.length + index + 1}]`)
+      .join(" ")
+    const textarea = textArea.current
+    if (textarea) {
+      const start = textarea.selectionStart,
+        end = textarea.selectionEnd
+      setSource(source.slice(0, start) + tokens + source.slice(end))
+      requestAnimationFrame(() => {
+        textarea.focus()
+        textarea.setSelectionRange(start + tokens.length, start + tokens.length)
+      })
+    } else setSource((current) => current + `\n${tokens}`)
+    onImagesChange(next)
+    setError("")
+  }
+  function removeImage(index: number) {
+    onImagesChange(images.filter((_, i) => i !== index))
+    setSource((value) =>
+      value
+        .replace(new RegExp(`\\s*\\[ANH_${index + 1}\\]`, "gi"), "")
+        .replace(/\[ANH_(\d+)\]/gi, (_, n: string) =>
+          Number(n) > index + 1 ? `[ANH_${Number(n) - 1}]` : `[ANH_${n}]`
+        )
+    )
+  }
+  async function generate() {
+    if (!source.trim()) {
+      setError("Dán nội dung mô tả trước khi tạo bố cục.")
+      return
+    }
+    setBusy(true)
+    setError("")
+    try {
+      let suggested: DetailBlock[]
+      if (mode === "rules") suggested = analyzeDescriptionByRules(source)
+      else {
+        const encoded = await Promise.all(
+          images.map(
+            (image) =>
+              new Promise<{ name: string; type: string; data: string }>(
+                (resolve, reject) => {
+                  const reader = new FileReader()
+                  reader.onload = () =>
+                    resolve({
+                      name: image.file.name,
+                      type: image.file.type,
+                      data: String(reader.result),
+                    })
+                  reader.onerror = () =>
+                    reject(new Error("Không đọc được tệp ảnh."))
+                  reader.readAsDataURL(image.file)
+                }
+              )
+          )
+        )
+        const response = await fetch("/api/description", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: source, images: encoded }),
+        })
+        const data = await response.json()
+        if (!response.ok)
+          throw new Error(data.error || "Không thể phân tích nội dung.")
+        suggested = createBlocksFromAi(data)
+        if (Array.isArray(data.blocks))
+          for (const [index, raw] of data.blocks.entries()) {
+            const imageIndex =
+              raw && typeof raw === "object"
+                ? (raw as { imageIndex?: unknown }).imageIndex
+                : undefined
+            if (
+              typeof imageIndex === "number" &&
+              imageIndex > 0 &&
+              imageIndex <= images.length &&
+              suggested[index]
+            )
+              suggested[index].imageFile = images[imageIndex - 1].file
+          }
+      }
+      if (!suggested.length)
+        throw new Error(
+          "Chưa nhận diện được bố cục. Hãy bổ sung tiêu đề và gạch đầu dòng, hoặc thử chế độ AI."
+        )
+      suggested = attachDescriptionImages(suggested, images, source)
+      const blank =
+        blocks.length === 1 &&
+        blocks[0].kind === "text" &&
+        !blocks[0].title &&
+        !blocks[0].body
+      onChange([...(blank ? [] : blocks), ...suggested])
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Không thể tạo bố cục.")
+    } finally {
+      setBusy(false)
+    }
+  }
   function addTemplates(keys: typeof templateKeys) {
     const additions = keys.map((template) => ({
       ...newBlock(templates[template].kind, template),
@@ -216,6 +392,9 @@ export function DescriptionEditor({
       titleSize: template === "hero" || template === "statement" ? 36 : 28,
       align: template === "hero" ? ("left" as const) : ("center" as const),
     }))
+    appendBlocks(additions)
+  }
+  function appendBlocks(additions: DetailBlock[]) {
     const onlyBlank =
       blocks.length === 1 &&
       blocks[0].kind === "text" &&
@@ -233,7 +412,138 @@ export function DescriptionEditor({
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 rounded-2xl border p-4">
+        <h3 className="font-semibold">Dán nội dung để tạo bố cục</h3>
+        <p className="text-sm text-muted-foreground">
+          Dán văn bản nguồn. Thêm tối đa 12 ảnh JPEG, PNG, WebP hoặc GIF, mỗi
+          ảnh tối đa 3 MB. Kéo thả, chọn tệp hoặc dán ảnh. Mã ảnh xuất hiện
+          trong nội dung.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant={mode === "rules" ? "default" : "outline"}
+            onClick={() => setMode("rules")}
+          >
+            Theo quy tắc
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={mode === "ai" ? "default" : "outline"}
+            onClick={() => setMode("ai")}
+          >
+            <RiSparkling2Line />
+            AI phân tích
+          </Button>
+        </div>
+        <textarea
+          ref={textArea}
+          aria-label="Nội dung nguồn mô tả sản phẩm"
+          rows={9}
+          value={source}
+          onChange={(e) => setSource(e.target.value)}
+          onPaste={(e) => {
+            const files = Array.from(e.clipboardData.files)
+            if (files.length) {
+              e.preventDefault()
+              appendImages(files)
+            }
+          }}
+          onDragOver={(e) => {
+            if (e.dataTransfer.types.includes("Files")) e.preventDefault()
+          }}
+          onDrop={(e) => {
+            if (e.dataTransfer.files.length) {
+              e.preventDefault()
+              appendImages(e.dataTransfer.files)
+            }
+          }}
+          placeholder="Dán mô tả sản phẩm vào đây. Ví dụ: 1. Thiết kế & Layout…"
+          className="min-h-44 rounded-xl border bg-background p-3 text-sm"
+        />
+        <label className="grid cursor-pointer gap-2 rounded-xl border border-dashed p-3 text-sm">
+          Thêm ảnh hoặc kéo thả ảnh vào ô soạn
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            multiple
+            onChange={(e) => {
+              if (e.target.files) appendImages(e.target.files)
+              e.target.value = ""
+            }}
+          />
+        </label>
+        {images.length > 0 && (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {images.map((image, index) => (
+              <div key={image.id} className="grid gap-1 rounded-xl border p-2">
+                <ProductPhoto
+                  file={image.file}
+                  className="aspect-video w-full rounded-lg object-contain"
+                />
+                <code className="text-xs">[ANH_{index + 1}]</code>
+                <span className="truncate text-xs text-muted-foreground">
+                  {image.file.name}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => removeImage(index)}
+                >
+                  Xóa ảnh
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+        <Button
+          type="button"
+          disabled={busy || !source.trim()}
+          onClick={generate}
+        >
+          {busy
+            ? "Đang phân tích…"
+            : mode === "ai"
+              ? "Tạo bố cục bằng AI"
+              : "Tạo bố cục theo quy tắc"}
+        </Button>
+        {mode === "ai" && (
+          <p className="text-xs text-muted-foreground">
+            Văn bản và ảnh sẽ gửi tới OpenAI để phân tích. Cần cấu hình
+            OPENAI_API_KEY trên server.
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
+      <div className="grid gap-3 rounded-2xl border p-4">
+        <h3 className="font-semibold">Bố cục kết hợp</h3>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {descriptionLayouts.map((layout) => (
+            <button
+              key={layout.id}
+              type="button"
+              className="grid content-start gap-2 rounded-xl border p-3 text-left hover:bg-muted focus-visible:ring-2"
+              onClick={() => appendBlocks(makeDescriptionLayout(layout.id))}
+            >
+              <span className="font-medium">{layout.label}</span>
+              <span className="text-xs text-muted-foreground">
+                {layout.description}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="grid gap-3 rounded-2xl border p-4">
         <h3 className="font-semibold">Chọn mẫu thiết kế</h3>
+        <p className="text-xs text-muted-foreground">
+          Thông số chính chỉ dành cho bàn phím. Dùng Bảng thông tin sản phẩm cho các cặp tên–giá trị ngắn, hoặc Danh sách mô tả cho nội dung dài.
+        </p>
         <Button
           type="button"
           variant="secondary"
@@ -352,7 +662,6 @@ export function DescriptionEditor({
                 <label className={fieldClass}>
                   Mã HTML và CSS
                   <textarea
-                    required
                     spellCheck={false}
                     rows={8}
                     className="rounded-xl border bg-background p-3 font-mono text-sm"
@@ -369,7 +678,6 @@ export function DescriptionEditor({
                     type="number"
                     min={80}
                     max={4000}
-                    required
                     value={block.frameHeight ?? ""}
                     onChange={(e) =>
                       update({
@@ -399,12 +707,14 @@ export function DescriptionEditor({
                       ? "Tiêu đề nội dung"
                       : "Tiêu đề"}
                   <Input
-                    required={Boolean(block.template)}
                     value={block.title}
                     onChange={(e) => update({ title: e.target.value })}
                   />
                 </label>
                 {block.template === "hero" && (
+                  <TemplatePhoto block={block} update={update} />
+                )}
+                {block.template === "imageFeature" && (
                   <TemplatePhoto block={block} update={update} />
                 )}
                 {block.template === "imageText" && (
@@ -485,7 +795,6 @@ export function DescriptionEditor({
                       >
                         <strong>Lựa chọn {i + 1}</strong>
                         <Input
-                          required
                           aria-label={`Tên lựa chọn ${i + 1}`}
                           placeholder="Ví dụ: Pearl White"
                           value={column.title}
@@ -497,8 +806,10 @@ export function DescriptionEditor({
                             })
                           }
                         />
-                        <Input
-                          placeholder="Mô tả ngắn"
+                        <textarea
+                          rows={2}
+                          className="min-h-9 resize-y rounded-xl border bg-background p-2 font-normal"
+                          placeholder="Mô tả ngắn (không bắt buộc)"
                           value={column.body}
                           onChange={(e) =>
                             update({
@@ -581,7 +892,6 @@ export function DescriptionEditor({
                     Đường dẫn ảnh
                     <Input
                       type="url"
-                      required
                       pattern="https?://.+"
                       placeholder="https://…"
                       value={block.imageUrl}
@@ -681,7 +991,13 @@ export function DescriptionEditor({
   )
 }
 
-export function DescriptionPreview({ blocks }: { blocks: DetailBlock[] }) {
+export function DescriptionPreview({
+  blocks,
+  onChange,
+}: {
+  blocks: DetailBlock[]
+  onChange: (blocks: DetailBlock[]) => void
+}) {
   const visible = blocks.filter(
     (b) =>
       b.title.trim() ||
@@ -689,6 +1005,10 @@ export function DescriptionPreview({ blocks }: { blocks: DetailBlock[] }) {
       b.eyebrow?.trim() ||
       b.body.trim() ||
       b.imageUrl.trim() ||
+      (b.template === "metrics" &&
+        (b.metrics ?? []).some(
+          (item) => item.value.trim() || item.label.trim() || item.note.trim()
+        )) ||
       (b.kind === "specs" && b.specs.some((row) => row.label || row.value))
   )
   if (!visible.length)
@@ -701,7 +1021,17 @@ export function DescriptionPreview({ blocks }: { blocks: DetailBlock[] }) {
     <div className="overflow-hidden rounded-2xl border">
       {visible.map((block) =>
         block.template ? (
-          <TemplatePreview key={block.id} block={block} />
+          <TemplatePreview
+            key={block.id}
+            block={block}
+            onChange={(patch) =>
+              onChange(
+                blocks.map((item) =>
+                  item.id === block.id ? { ...item, ...patch } : item
+                )
+              )
+            }
+          />
         ) : block.kind === "html" ? (
           <iframe
             key={block.id}
@@ -720,7 +1050,7 @@ export function DescriptionPreview({ blocks }: { blocks: DetailBlock[] }) {
         ) : (
           <section
             key={block.id}
-            className="flex min-w-0 flex-col gap-3 p-5 wrap-anywhere sm:p-7"
+            className="flex min-w-0 flex-col gap-3 p-5 wrap-anywhere sm:p-7 [&_input]:[text-align:inherit] [&_textarea]:[text-align:inherit] [&_th]:[text-align:inherit] [&_td]:[text-align:inherit]"
             style={{
               backgroundColor:
                 block.colorMode === "theme"
@@ -731,12 +1061,29 @@ export function DescriptionPreview({ blocks }: { blocks: DetailBlock[] }) {
               textAlign: block.align,
             }}
           >
-            {block.title && (
+            {(block.title ||
+              block.kind === "text" ||
+              block.kind === "specs") && (
               <h3
                 className="font-bold tracking-tight"
                 style={{ fontSize: block.titleSize, lineHeight: 1.15 }}
               >
-                {block.title}
+                  <textarea
+                  aria-label="Sửa tiêu đề mô tả"
+                    className="min-h-9 w-full resize-none whitespace-pre-wrap rounded border border-transparent bg-transparent px-1 py-0.5 [field-sizing:content] hover:border-current/20 focus:border-current/40 focus:outline-none"
+                    rows={1}
+                  value={block.title}
+                  placeholder="Nhập tiêu đề"
+                  onChange={(e) =>
+                    onChange(
+                      blocks.map((item) =>
+                        item.id === block.id
+                          ? { ...item, title: e.target.value }
+                          : item
+                      )
+                    )
+                  }
+                />
               </h3>
             )}
             {block.kind === "image" && /^https?:\/\//i.test(block.imageUrl) && (
@@ -749,27 +1096,85 @@ export function DescriptionPreview({ blocks }: { blocks: DetailBlock[] }) {
                 className="h-auto w-full rounded-lg"
               />
             )}
-            {block.body && (
-              <p className="leading-relaxed whitespace-pre-line">
-                {block.body}
-              </p>
+            {(block.body || block.kind === "text") && (
+              <div className="leading-relaxed whitespace-pre-line">
+                <textarea
+                  aria-label="Sửa nội dung mô tả"
+                  className="min-h-16 w-full resize-y whitespace-pre-wrap rounded border border-transparent bg-transparent px-1 py-0.5 [field-sizing:content] hover:border-current/20 focus:border-current/40 focus:outline-none"
+                  rows={3}
+                  value={block.body}
+                  placeholder="Nhập nội dung"
+                  onChange={(e) =>
+                    onChange(
+                      blocks.map((item) =>
+                        item.id === block.id
+                          ? { ...item, body: e.target.value }
+                          : item
+                      )
+                    )
+                  }
+                />
+              </div>
             )}
-            {block.kind === "specs" && (
+            {block.kind === "specs" && block.specs.some((row) => row.label.trim() || row.value.trim()) && (
               <table className="w-full table-fixed text-sm">
                 <tbody>
                   {block.specs
-                    .filter((row) => row.label || row.value)
-                    .map((row, i) => (
-                      <tr key={i} className="border-b border-current/20">
-                        <th
-                          scope="row"
-                          className="w-2/5 py-2 pr-2 text-inherit"
-                        >
-                          {row.label}
-                        </th>
-                        <td className="py-2">{row.value}</td>
-                      </tr>
-                    ))}
+                    .map((row, index) => ({ row, index }))
+                    .filter(({ row }) => row.label.trim() || row.value.trim())
+                    .map(({ row, index }) => (
+                    <tr key={index} className="border-b border-current/20">
+                      <th scope="row" className="w-2/5 py-2 pr-2 text-inherit">
+                        <input
+                          aria-label={`Sửa tên thông số ${index + 1}`}
+                          className="w-full rounded border border-transparent bg-transparent px-1 py-0.5 hover:border-current/20 focus:border-current/40 focus:outline-none"
+                          value={row.label}
+                          placeholder="Thông số"
+                          onChange={(e) =>
+                            onChange(
+                              blocks.map((item) =>
+                                item.id === block.id
+                                  ? {
+                                      ...item,
+                                      specs: item.specs.map((spec, n) =>
+                                        n === index
+                                          ? { ...spec, label: e.target.value }
+                                          : spec
+                                      ),
+                                    }
+                                  : item
+                              )
+                            )
+                          }
+                        />
+                      </th>
+                      <td className="py-2">
+                        <textarea
+                          aria-label={`Sửa giá trị thông số ${index + 1}`}
+                          className="min-h-9 w-full resize-y whitespace-pre-wrap rounded border border-transparent bg-transparent px-1 py-1 [field-sizing:content] hover:border-current/20 focus:border-current/40 focus:outline-none"
+                          rows={2}
+                          value={row.value}
+                          placeholder="Giá trị"
+                          onChange={(e) =>
+                            onChange(
+                              blocks.map((item) =>
+                                item.id === block.id
+                                  ? {
+                                      ...item,
+                                      specs: item.specs.map((spec, n) =>
+                                        n === index
+                                          ? { ...spec, value: e.target.value }
+                                          : spec
+                                      ),
+                                    }
+                                  : item
+                              )
+                            )
+                          }
+                        />
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             )}
